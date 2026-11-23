@@ -19,6 +19,7 @@ type TrashFilters = {
   ml_top: number | null;
   lang: Lang;
   max_length: number | null;
+  compress: boolean;
 };
 
 type MixedPokemon = {
@@ -144,6 +145,7 @@ export default function Home() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>("en");
   const [maxLength, setMaxLength] = useState<number | null>(null);
+  const [compress, setCompress] = useState(false);
 
   const filters = useMemo<TrashFilters>(
     () => ({
@@ -152,8 +154,9 @@ export default function Home() {
       ml_top: enabled.ml ? ranks.ml : null,
       lang,
       max_length: maxLength,
+      compress,
     }),
-    [enabled, ranks, lang, maxLength],
+    [enabled, ranks, lang, maxLength, compress],
   );
   const debouncedFilters = useDebouncedValue(filters, 280);
 
@@ -181,9 +184,15 @@ export default function Home() {
         setResult(payload);
       })
       .catch((fetchError: Error) => {
-        if (fetchError.name !== "AbortError") {
-          setError(fetchError.message);
+        if (fetchError.name === "AbortError") {
+          return;
         }
+        // TypeError = o navegador nao conseguiu nem conectar na API.
+        setError(
+          fetchError instanceof TypeError
+            ? `Nao foi possivel conectar a API (${API_BASE_URL}). Confira se ela esta rodando.`
+            : fetchError.message,
+        );
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -348,6 +357,14 @@ export default function Home() {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="check">
+                <input
+                  checked={compress}
+                  onChange={(event) => setCompress(event.target.checked)}
+                  type="checkbox"
+                />
+                Encurtar com intervalos (10-20), nao testado no jogo
               </label>
             </div>
           </div>

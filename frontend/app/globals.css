@@ -400,6 +400,19 @@ button {
   font-weight: 600;
 }
 
+.options .check {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.options .check input {
+  margin-top: 0.2rem;
+  accent-color: var(--accent);
+}
+
 .options select {
   min-height: 2.25rem;
   padding: 0 0.5rem;

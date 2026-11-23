@@ -215,3 +215,16 @@ def test_invalid_language_is_rejected(tmp_path):
     client = TestClient(create_app(tmp_path / "pokemon.sqlite"))
 
     assert client.post("/trash-string", json={"lang": "xx"}).status_code == 422
+
+
+def test_compress_is_opt_in_and_never_changes_which_pokemon_are_listed(tmp_path):
+    db_path = tmp_path / "pokemon.sqlite"
+    seed_dimension(db_path)
+    client = TestClient(create_app(db_path))
+
+    plain = client.post("/trash-string", json={"gl_top": None}).json()
+    packed = client.post("/trash-string", json={"gl_top": None, "compress": True}).json()
+
+    assert plain["ids"] == packed["ids"]
+    assert plain["query_string"].startswith("1,4,618&")
+    assert packed["query_string"].startswith("1,4,618&")  # no run of 3+, unchanged

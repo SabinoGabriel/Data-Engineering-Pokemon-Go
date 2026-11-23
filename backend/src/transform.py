@@ -189,11 +189,38 @@ def _unique_sorted_ids(pokedex_ids: Iterable[int]) -> list[int]:
     return sorted({int(pokedex_id) for pokedex_id in pokedex_ids})
 
 
+def format_id_list(pokedex_ids: Iterable[int], compress: bool = False) -> str:
+    """Comma list of ids. With `compress`, runs of 3+ consecutive ids become "a-b".
+
+    Runs of 1-2 stay as plain numbers because "1,2" is not longer than "1-2".
+    The range syntax is UNVERIFIED in-game, so it is opt-in.
+    """
+    ids = _unique_sorted_ids(pokedex_ids)
+    if not compress:
+        return ",".join(str(pokedex_id) for pokedex_id in ids)
+
+    parts: list[str] = []
+    start = 0
+    while start < len(ids):
+        end = start
+        while end + 1 < len(ids) and ids[end + 1] == ids[end] + 1:
+            end += 1
+        if end - start >= 2:
+            parts.append(f"{ids[start]}-{ids[end]}")
+        else:
+            parts.extend(str(pokedex_id) for pokedex_id in ids[start : end + 1])
+        start = end + 1
+    return ",".join(parts)
+
+
 def build_transfer_string_from_ids(
-    pokedex_ids: Iterable[int], lang: str = DEFAULT_LANG, prefix: str = ""
+    pokedex_ids: Iterable[int],
+    lang: str = DEFAULT_LANG,
+    prefix: str = "",
+    compress: bool = False,
 ) -> str:
     """Build one search string. `prefix` is an optional extra filter (e.g. "alola")."""
-    ids = ",".join(str(pokedex_id) for pokedex_id in _unique_sorted_ids(pokedex_ids))
+    ids = format_id_list(pokedex_ids, compress)
     head = "&".join(part for part in (prefix, ids) if part)
     return f"{head}{build_transfer_suffix(lang)}" if head else build_transfer_suffix(lang)
 
@@ -203,6 +230,7 @@ def build_transfer_chunks(
     lang: str = DEFAULT_LANG,
     max_length: int | None = None,
     prefix: str = "",
+    compress: bool = False,
 ) -> list[str]:
     """Split ids into self-contained search strings no longer than `max_length`.
 
@@ -213,16 +241,16 @@ def build_transfer_chunks(
     if not ids:
         return []
     if not max_length:
-        return [build_transfer_string_from_ids(ids, lang, prefix)]
+        return [build_transfer_string_from_ids(ids, lang, prefix, compress)]
 
     chunks: list[str] = []
     current: list[int] = []
     for pokedex_id in ids:
         candidate = [*current, pokedex_id]
-        if current and len(build_transfer_string_from_ids(candidate, lang, prefix)) > max_length:
-            chunks.append(build_transfer_string_from_ids(current, lang, prefix))
+        if current and len(build_transfer_string_from_ids(candidate, lang, prefix, compress)) > max_length:
+            chunks.append(build_transfer_string_from_ids(current, lang, prefix, compress))
             current = [pokedex_id]
         else:
             current = candidate
-    chunks.append(build_transfer_string_from_ids(current, lang, prefix))
+    chunks.append(build_transfer_string_from_ids(current, lang, prefix, compress))
     return chunks

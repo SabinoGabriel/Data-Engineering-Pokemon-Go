@@ -4,6 +4,7 @@ from src.transform import (
     add_family_ranks,
     build_pokemon_dimension,
     build_transfer_chunks,
+    format_id_list,
     build_transfer_string_from_ids,
     normalize_pvpoke_species_id,
     region_from_gamemaster_entry,
@@ -186,3 +187,39 @@ def test_build_transfer_chunks_are_self_contained_and_respect_the_limit():
 
 def test_build_transfer_chunks_returns_nothing_when_there_is_nothing_to_transfer():
     assert build_transfer_chunks([], "en", max_length=300) == []
+
+
+def test_format_id_list_collapses_only_runs_of_three_or_more():
+    ids = [1, 2, 3, 10, 11, 14, 15, 16, 17, 30]
+
+    assert format_id_list(ids) == "1,2,3,10,11,14,15,16,17,30"
+    assert format_id_list(ids, compress=True) == "1-3,10,11,14-17,30"
+    assert format_id_list([], compress=True) == ""
+
+
+def test_compressed_ids_expand_back_to_exactly_the_same_pokemon():
+    ids = [n for n in range(1, 400) if n % 7 not in (0, 3)]
+
+    compressed = format_id_list(ids, compress=True)
+    expanded: list[int] = []
+    for part in compressed.split(","):
+        if "-" in part:
+            start, end = (int(n) for n in part.split("-"))
+            expanded.extend(range(start, end + 1))
+        else:
+            expanded.append(int(part))
+
+    assert expanded == ids
+    assert len(compressed) < len(format_id_list(ids))
+
+
+def test_compressed_chunks_respect_the_limit_and_keep_the_safety_suffix():
+    ids = list(range(1, 300, 2)) + list(range(400, 700))
+
+    chunks = build_transfer_chunks(ids, "en", max_length=300, compress=True)
+
+    assert all(len(chunk) <= 300 for chunk in chunks)
+    assert all("&!4*&!3*" in chunk for chunk in chunks)
+    assert len(build_transfer_string_from_ids(ids, compress=True)) < len(
+        build_transfer_string_from_ids(ids)
+    )
