@@ -19,6 +19,7 @@ type TrashFilters = {
   ml_top: number | null;
   lang: Lang;
   max_length: number | null;
+  compress: boolean;
 };
 
 type MixedPokemon = {
@@ -117,6 +118,12 @@ const FORM_LABELS: Record<string, string> = {
   paldea: "Paldea",
 };
 
+// True when the useful and useless forms sit in different regions, so a
+// region search can tell them apart. Otherwise (Deoxys, Zacian...) it cannot.
+function isRegionSplit(item: MixedPokemon): boolean {
+  return item.trash_forms.some((form) => !item.protected_forms.includes(form));
+}
+
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
 
@@ -138,6 +145,7 @@ export default function Home() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>("en");
   const [maxLength, setMaxLength] = useState<number | null>(null);
+  const [compress, setCompress] = useState(false);
 
   const filters = useMemo<TrashFilters>(
     () => ({
@@ -146,8 +154,9 @@ export default function Home() {
       ml_top: enabled.ml ? ranks.ml : null,
       lang,
       max_length: maxLength,
+      compress,
     }),
-    [enabled, ranks, lang, maxLength],
+    [enabled, ranks, lang, maxLength, compress],
   );
   const debouncedFilters = useDebouncedValue(filters, 280);
 
@@ -175,9 +184,15 @@ export default function Home() {
         setResult(payload);
       })
       .catch((fetchError: Error) => {
-        if (fetchError.name !== "AbortError") {
-          setError(fetchError.message);
+        if (fetchError.name === "AbortError") {
+          return;
         }
+        // TypeError = o navegador nao conseguiu nem conectar na API.
+        setError(
+          fetchError instanceof TypeError
+            ? `Nao foi possivel conectar a API (${API_BASE_URL}). Confira se ela esta rodando.`
+            : fetchError.message,
+        );
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -251,6 +266,9 @@ export default function Home() {
     },
   ];
   const trashChunks = result?.chunks ?? [];
+  const sameRegionMixed = (result?.mixed ?? []).filter(
+    (item) => !isRegionSplit(item),
+  );
 
   return (
     <main className="app-shell">
@@ -340,6 +358,14 @@ export default function Home() {
                   ))}
                 </select>
               </label>
+              <label className="check">
+                <input
+                  checked={compress}
+                  onChange={(event) => setCompress(event.target.checked)}
+                  type="checkbox"
+                />
+                Encurtar com intervalos (10-20), nao testado no jogo
+              </label>
             </div>
           </div>
 
@@ -365,7 +391,7 @@ export default function Home() {
               Transferir e irreversivel. Cole a string na busca do
               armazenamento e confira a lista na tela antes de transferir.
               {lang === "pt"
-                ? " Os termos em portugues ainda nao foram testados no jogo."
+                ? " Os termos em portugues ainda nao foram testados no jogo, e um termo que o jogo nao reconhece e ignorado sem aviso (um Pokemon brilhante, favorito ou Dinamax poderia ser transferido). Antes de usar, busque cada termo sozinho, sem o !, e confira se a lista vem com Pokemon."
                 : ""}
             </p>
             {trashChunks.length === 0 ? (
@@ -400,7 +426,9 @@ export default function Home() {
                   principal para nao transferir um Pokemon util.
                 </p>
                 <ul className="mixed-list">
-                  {result.mixed.map((item) => (
+                  {result.mixed
+                    .filter((item) => isRegionSplit(item))
+                    .map((item) => (
                     <li key={item.pokedex_id}>
                       #{item.pokedex_id} {item.nome}: guardar{" "}
                       {item.protected_forms
@@ -413,6 +441,17 @@ export default function Home() {
                     </li>
                   ))}
                 </ul>
+                {sameRegionMixed.length > 0 ? (
+                  <p className="notice">
+                    Tambem ficaram de fora porque tem formas de batalha ou
+                    variacoes que a busca nao separa (por exemplo Deoxys,
+                    Zacian, Castform):{" "}
+                    {sameRegionMixed
+                      .map((item) => `#${item.pokedex_id} ${item.nome}`)
+                      .join(", ")}
+                    . Revise esses manualmente no jogo.
+                  </p>
+                ) : null}
                 {result.mixed_strings.length > 0 ? (
                   <>
                     <p className="notice">

@@ -21,7 +21,9 @@ class TrashFilters(BaseModel):
     ml_top: int | None = Field(default=None, ge=1)
     lang: Literal["en", "pt"] = "en"
     # Max characters per search string. None = a single string.
-    max_length: int | None = Field(default=None, ge=60, le=2000)
+    max_length: int | None = Field(default=None, ge=150, le=2000)
+    # Collapse consecutive ids into ranges ("10-20"). Unverified in-game: opt-in.
+    compress: bool = False
 
 
 class PokemonSummary(BaseModel):
@@ -106,7 +108,9 @@ def create_app(db_path: Path = DB_PATH) -> FastAPI:
     def trash_string(filters: TrashFilters) -> TrashStringResponse:
         lists = query_filtered_lists(app.state.db_path, filters)
         safe_ids, mixed = split_safe_and_mixed(lists)
-        chunks = build_transfer_chunks(safe_ids, filters.lang, filters.max_length)
+        chunks = build_transfer_chunks(
+            safe_ids, filters.lang, filters.max_length, compress=filters.compress
+        )
         strings = SearchStrings(
             gl=build_search_string(lists.gl),
             ul=build_search_string(lists.ul),
@@ -239,7 +243,9 @@ def build_mixed_strings(
         else:
             prefix = form
             label = form.capitalize()
-        chunks = build_transfer_chunks(ids, filters.lang, filters.max_length, prefix)
+        chunks = build_transfer_chunks(
+            ids, filters.lang, filters.max_length, prefix, filters.compress
+        )
         result.append(
             MixedString(
                 label=label,
